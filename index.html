@@ -3,9 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Peta Kepadatan & Sebaran Penduduk Kab. Cianjur</title>
+  <title>Peta Poligon Sebaran Penduduk Kab. Cianjur</title>
   
-  <!-- Library Leaflet & PapaParse (untuk membaca file CSV) -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
@@ -31,10 +30,10 @@
       line-height: 1.6;
     }
     .legend i {
-      width: 12px; height: 12px;
+      width: 14px; height: 14px;
       display: inline-block;
       margin-right: 6px;
-      border-radius: 50%;
+      vertical-align: middle;
     }
   </style>
 </head>
@@ -43,23 +42,20 @@
   <div id="map"></div>
 
   <script>
-    // 1. Inisialisasi Peta berpusat di Kabupaten Cianjur
-    var map = L.map('map').setView([-6.9500, 107.1400], 10);
+    var map = L.map('map').setView([-7.0200, 107.1400], 10);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
 
-    // 2. Panel Judul & Status Data
     var info = L.control({ position: 'topright' });
     info.onAdd = function () {
       this._div = L.DomUtil.create('div', 'info-panel');
-      this._div.innerHTML = '<h4>Peta Sebaran Penduduk Kab. Cianjur</h4><p id="status-csv">Memuat data_penduduk_cianjur.csv...</p>';
+      this._div.innerHTML = '<h4>Peta Sebaran Penduduk Kab. Cianjur</h4><p id="status-peta">Memuat batas wilayah & CSV...</p>';
       return this._div;
     };
     info.addTo(map);
 
-    // 3. Legenda Warna Kepadatan/Jumlah Penduduk
     var legend = L.control({ position: 'bottomright' });
     legend.onAdd = function () {
       var div = L.DomUtil.create('div', 'legend');
@@ -67,97 +63,102 @@
         '<i style="background:#dc2626"></i> > 120.000 jiwa<br>' +
         '<i style="background:#f97316"></i> 80.000 – 120.000 jiwa<br>' +
         '<i style="background:#eab308"></i> 50.000 – 79.999 jiwa<br>' +
-        '<i style="background:#16a34a"></i> < 50.000 jiwa';
+        '<i style="background:#16a34a"></i> < 50.000 jiwa<br>' +
+        '<i style="background:#94a3b8"></i> Data belum cocok';
       return div;
     };
     legend.addTo(map);
 
-    // 4. Koordinat 32 Kecamatan di Kabupaten Cianjur
-    var koordinatCianjur = {
-      "AGRABINTA": [-7.4167, 106.9167],
-      "BOJONGPICUNG": [-6.8439, 107.2581],
-      "CAMPAKA": [-7.0189, 107.1264],
-      "CAMPAKAMULYA": [-7.0519, 107.0789],
-      "CIANJUR": [-6.8206, 107.1427],
-      "CIBEBER": [-6.9372, 107.1278],
-      "CIBINONG": [-7.2917, 107.1333],
-      "CIDAUN": [-7.4667, 107.3500],
-      "CIJATI": [-7.2583, 107.0500],
-      "CIKADU": [-7.3500, 107.2500],
-      "CIKALONGKULON": [-6.7167, 107.1833],
-      "CILAKU": [-6.8667, 107.1333],
-      "CIPANAS": [-6.7336, 107.0419],
-      "CIRANJANG": [-6.8253, 107.2614],
-      "CUGENANG": [-6.7917, 107.0750],
-      "GEKBRONG": [-6.8750, 107.0667],
-      "HAURWANGI": [-6.8333, 107.3167],
-      "KADUPANDAK": [-7.2500, 107.0000],
-      "KARANGTENGAH": [-6.8042, 107.1856],
-      "LELES": [-7.3667, 107.0333],
-      "MANDE": [-6.7417, 107.2250],
-      "NARINGGUL": [-7.3833, 107.4167],
-      "PACET": [-6.7583, 107.0417],
-      "PAGELARAN": [-7.1833, 107.1333],
-      "PASIRKUDA": [-7.1833, 107.2167],
-      "SINDANGBARANG": [-7.4561, 107.1311],
-      "SUKALUYU": [-6.8000, 107.2167],
-      "SUKANAGARA": [-7.1000, 107.1333],
-      "SUKARESMI": [-6.7167, 107.0833],
-      "TAKOKAK": [-7.0833, 107.0000],
-      "TANGGEUNG": [-7.1833, 107.0667],
-      "WARUNGKONDANG": [-6.8583, 107.0917]
-    };
-
     function tentukanWarna(jumlah) {
+      if (!jumlah || jumlah <= 0) return '#94a3b8';
       if (jumlah > 120000) return '#dc2626';
       if (jumlah >= 80000) return '#f97316';
       if (jumlah >= 50000) return '#eab308';
       return '#16a34a';
     }
 
-    // 5. Membaca file data_penduduk_cianjur.csv otomatis
+    function bersihkanNama(teks) {
+      return (teks || "")
+        .toString()
+        .trim()
+        .toUpperCase()
+        .replace(/^KEC\.?\s+/i, '')
+        .replace(/^KECAMATAN\s+/i, '')
+        .replace(/\s+/g, '');
+    }
+
+    // 1. Baca file CSV terlebih dahulu
     Papa.parse('data_penduduk_cianjur.csv', {
       download: true,
       header: true,
       skipEmptyLines: true,
-      complete: function(results) {
-        var terbaca = 0;
-
-        results.data.forEach(function(row) {
-          // Mengambil kolom pertama sebagai nama kecamatan & kolom kedua sebagai angka
+      complete: function(csvResults) {
+        var dataPenduduk = {};
+        csvResults.data.forEach(function(row) {
           var keys = Object.keys(row);
-          var namaRaw = (row.kecamatan || row.Kecamatan || row.KECAMATAN || row[keys[0]] || "").toString().trim().toUpperCase();
-          namaRaw = namaRaw.replace(/^KEC\.?\s+/i, '').replace(/^KECAMATAN\s+/i, '');
-
+          var nama = bersihkanNama(row.kecamatan || row.Kecamatan || row.KECAMATAN || row[keys[0]]);
           var nilaiRaw = (row.penduduk || row.Penduduk || row.jumlah_penduduk || row.kepadatan || row[keys[1]] || "0").toString();
           var angka = parseFloat(nilaiRaw.replace(/[^0-9.-]/g, ''));
-
-          if (koordinatCianjur[namaRaw] && angka > 0) {
-            terbaca++;
-            var warna = tentukanWarna(angka);
-            var radius = Math.max(1200, Math.sqrt(angka) * 6.5);
-
-            L.circle(koordinatCianjur[namaRaw], {
-              color: warna,
-              fillColor: warna,
-              fillOpacity: 0.65,
-              weight: 2,
-              radius: radius
-            })
-            .addTo(map)
-            .bindPopup(
-              "<strong>Kecamatan " + namaRaw + "</strong><br>" +
-              "Data Penduduk: " + angka.toLocaleString('id-ID')
-            );
+          if (nama && angka > 0) {
+            dataPenduduk[nama] = angka;
           }
         });
 
-        document.getElementById('status-csv').innerHTML =
-          "Data terbaca: <strong>" + terbaca + " dari 32 kecamatan</strong>.<br>Klik lingkaran untuk detail.";
-      },
-      error: function() {
-        document.getElementById('status-csv').innerHTML =
-          "Gagal memuat file <code>data_penduduk_cianjur.csv</code>.";
+        // 2. Muat file GeoJSON batas kecamatan Cianjur
+        // Ganti 'cianjur_kecamatan.geojson' sesuai nama file GeoJSON Anda
+        fetch('cianjur_kecamatan.geojson')
+          .then(function(response) {
+            if (!response.ok) throw new Error("File GeoJSON tidak ditemukan");
+            return response.json();
+          })
+          .then(function(geojsonData) {
+            var cocok = 0;
+            var total = geojsonData.features.length;
+
+            var layerGeoJson = L.geoJSON(geojsonData, {
+              style: function(feature) {
+                var p = feature.properties || {};
+                var namaGeo = bersihkanNama(p.WADMKC || p.NAMOBJ || p.kecamatan || p.KECAMATAN || p.name || p.NAME_3);
+                var jumlah = dataPenduduk[namaGeo] || 0;
+                if (jumlah > 0) cocok++;
+
+                return {
+                  fillColor: tentukanWarna(jumlah),
+                  weight: 1.5,
+                  opacity: 1,
+                  color: '#ffffff',
+                  fillOpacity: 0.75
+                };
+              },
+              onEachFeature: function(feature, layer) {
+                var p = feature.properties || {};
+                var namaAsli = p.WADMKC || p.NAMOBJ || p.kecamatan || p.KECAMATAN || p.name || p.NAME_3 || "Wilayah";
+                var namaBersih = bersihkanNama(namaAsli);
+                var jumlah = dataPenduduk[namaBersih];
+
+                var isiPopup = "<strong>Kecamatan " + namaAsli + "</strong><br>" +
+                  (jumlah ? "Penduduk: " + jumlah.toLocaleString('id-ID') + " jiwa" : "Data CSV tidak ditemukan");
+                layer.bindPopup(isiPopup);
+
+                layer.on({
+                  mouseover: function(e) {
+                    e.target.setStyle({ weight: 3, color: '#1e293b', fillOpacity: 0.9 });
+                  },
+                  mouseout: function(e) {
+                    layerGeoJson.resetStyle(e.target);
+                  }
+                });
+              }
+            }).addTo(map);
+
+            map.fitBounds(layerGeoJson.getBounds());
+            document.getElementById('status-peta').innerHTML =
+              "Wilayah cocok: <strong>" + cocok + " dari " + total + " poligon</strong>.<br>Klik wilayah untuk detail.";
+          })
+          .catch(function(err) {
+            document.getElementById('status-peta').innerHTML =
+              "File <code>cianjur_kecamatan.geojson</code> belum ada di repositori.";
+          });
       }
     });
   </script>
